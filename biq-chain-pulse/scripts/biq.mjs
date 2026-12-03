@@ -156,6 +156,38 @@ export async function call(name, { param, query, allow, capAtomic, signer, fetch
   return { resource: name, url, paid: true, quote, settlement, data: await second.json() };
 }
 
+/**
+ * Read-only: show the payer address for BIQ_PRIVATE_KEY and its USDC balance on Base.
+ * Sends no transaction and signs nothing. The key is never printed.
+ */
+export async function whoami({ fetchImpl = globalThis.fetch, rpc = 'https://mainnet.base.org' } = {}) {
+  const signer = await signerFromPrivateKey(process.env.BIQ_PRIVATE_KEY);
+  const data = '0x70a08231' + signer.address.slice(2).toLowerCase().padStart(64, '0');
+  const res = await fetchImpl(rpc, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: USDC_BASE, data }, 'latest'] }),
+  });
+  if (!res.ok) throw new Error(`Base RPC HTTP ${res.status}`);
+  const j = await res.json();
+  if (j.error || typeof j.result !== 'string') throw new Error(`Base RPC error: ${JSON.stringify(j.error ?? j)}`);
+  const atomic = BigInt(j.result);
+  return { address: signer.address, network: 'Base mainnet (eip155:8453)', usdc: usd(atomic), usdcAtomic: atomic.toString(), note: 'Base ETH is not needed: x402 payments are gasless for the payer.' };
+}
+
+/**
+ * Make a fresh throwaway wallet and save its key to ./.env (mode 600). Prints only the address.
+ * Refuses to overwrite an existing file.
+ */
+export async function newWallet(file = '.env') {
+  const { writeFileSync, existsSync } = await import('node:fs');
+  if (existsSync(file)) throw new Error(`refused: ${file} already exists; not overwriting it`);
+  const { generatePrivateKey, privateKeyToAccount } = await import('viem/accounts');
+  const pk = generatePrivateKey();
+  writeFileSync(file, `BIQ_PRIVATE_KEY=${pk}\n`, { mode: 0o600, flag: 'wx' });
+  return { file, address: privateKeyToAccount(pk).address, note: 'Send a few cents of USDC on Base to this address (no ETH needed). The key stays in the file; it is not printed.' };
+}
+
 function parseArgs(argv) {
   const out = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -168,7 +200,9 @@ function parseArgs(argv) {
   return out;
 }
 
-const HELP = `usage: node biq.mjs <resource> [--chain <slug>] [--token USDC] [--type blacklist] [--since YYYY-MM-DD] [--max-usd 0.05] [--pay]
+const HELP = `usage: node biq.mjs new-wallet      (writes a fresh throwaway key to ./.env, prints the address only)
+       node biq.mjs whoami          (read-only: payer address and USDC balance for BIQ_PRIVATE_KEY)
+       node biq.mjs <resource> [--chain <slug>] [--token USDC] [--type blacklist] [--since YYYY-MM-DD] [--max-usd 0.05] [--pay]
 
 Without --pay, a paid resource is only quoted: the 402 is fetched and checked, nothing is signed.
 With --pay, BIQ_PRIVATE_KEY (a dedicated wallet holding a few cents of USDC on Base) signs one
@@ -179,6 +213,8 @@ export async function main(argv = process.argv.slice(2)) {
   const args = parseArgs(argv);
   const name = args._[0];
   if (!name || name === 'help') { console.log(HELP); return 0; }
+  if (name === 'new-wallet') { console.log(JSON.stringify(await newWallet(), null, 2)); return 0; }
+  if (name === 'whoami') { console.log(JSON.stringify(await whoami(), null, 2)); return 0; }
   let capAtomic;
   if (args['max-usd'] !== undefined) {
     if (!/^\d+(\.\d{1,6})?$/.test(args['max-usd'])) throw new Error('--max-usd must be a number like 0.05');

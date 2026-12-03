@@ -178,3 +178,42 @@ test('bad private key is refused before any import or request', async () => {
   await assert.rejects(signerFromPrivateKey('0x1234'), /32-byte/);
   await assert.rejects(signerFromPrivateKey(undefined), /32-byte/);
 });
+
+test('each skill folder ships .env.example identical to lib/env.example, with an empty key', () => {
+  const ex = readFileSync(`${root}lib/env.example`, 'utf8');
+  assert.match(ex, /^BIQ_PRIVATE_KEY=0x$/m);
+  for (const s of skills) assert.equal(readFileSync(`${root}${s}/.env.example`, 'utf8'), ex, `${s}: .env.example drifted; run npm run sync`);
+});
+
+test('whoami derives the address, reads the USDC balance, and never prints the key', async () => {
+  const { whoami } = await import('../lib/biq.mjs');
+  const pk = generatePrivateKey();
+  process.env.BIQ_PRIVATE_KEY = pk;
+  let body;
+  const fetchImpl = async (_u, o) => { body = JSON.parse(o.body); return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: '0x' + (4_970_000).toString(16) })); };
+  try {
+    const r = await whoami({ fetchImpl });
+    assert.equal(r.address, privateKeyToAccount(pk).address);
+    assert.equal(r.usdc, '$4.97');
+    assert.equal(body.params[0].to, USDC_BASE);
+    assert.ok(!JSON.stringify(r).includes(pk.slice(2)));
+    await assert.rejects(whoami({ fetchImpl: async () => new Response('{}', { status: 500 }) }), /HTTP 500/);
+  } finally { delete process.env.BIQ_PRIVATE_KEY; }
+});
+
+test('new-wallet writes a mode-600 .env, prints only the address, and will not overwrite', async () => {
+  const { newWallet } = await import('../lib/biq.mjs');
+  const { mkdtempSync, readFileSync: rf, statSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(`${tmpdir()}/biq-`);
+  const file = `${dir}/.env`;
+  try {
+    const r = await newWallet(file);
+    const txt = rf(file, 'utf8');
+    const pk = txt.match(/^BIQ_PRIVATE_KEY=(0x[0-9a-f]{64})$/m)[1];
+    assert.equal(r.address, privateKeyToAccount(pk).address);
+    assert.ok(!JSON.stringify(r).includes(pk.slice(2)));
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+    await assert.rejects(newWallet(file), /already exists/);
+  } finally { rmSync(dir, { recursive: true }); }
+});

@@ -20,24 +20,53 @@ Same for `biq-market-brief` and `biq-chain-pulse`.
 
 ## Try it from a clean folder
 
-Node 20 or newer.
+You need Node 20.6 or newer and git. (Tested on Node 24.) Commands are run from the skill's own folder; `biq-market-brief` is used below, and the other two work the same way.
 
 ```bash
 git clone https://github.com/BerryCreativ/blockchainiq-bankr-skills
-cd blockchainiq-bankr-skills/biq-stablecoin-watch
-
-node scripts/biq.mjs catalog | head                                 # free
-node scripts/biq.mjs stablecoin-events --chain base --token USDC    # dry run: fetches the 402, checks it, prints the quote, signs nothing
-
-npm install                                                          # viem + @x402/evm, only needed to pay
-BIQ_PRIVATE_KEY=0x<throwaway key> node scripts/biq.mjs stablecoin-events --chain base --token USDC --pay
+cd blockchainiq-bankr-skills/biq-market-brief
 ```
 
-`--pay` uses a dedicated wallet holding a few cents of USDC on Base. An x402 "exact" payment is an EIP-3009 authorization that the facilitator submits, so the wallet needs **no ETH for gas**. The output has the data, the quote and the settlement (`transaction`, `network`, `payer`) from the `PAYMENT-RESPONSE` header.
+**1. Free checks (no wallet, no dependencies, no money).**
 
-With the Bankr CLI, quote with the dry run first, then pay with a hard cap: `bankr x402 call <url> --max-payment 0.02`.
+```bash
+node scripts/biq.mjs catalog                 # the free price list
+node scripts/biq.mjs brief                   # dry run: fetches the 402, checks it, prints the quote ($0.01), signs nothing
+```
 
-A real paid call made with this script is recorded in [docs/paid-call.md](docs/paid-call.md) (Base tx `0xcbdc8904…bfccb0`).
+**2. Install the payment dependencies** (`viem` and `@x402/evm`; only needed to pay).
+
+```bash
+npm install
+```
+
+**3. Get a payer wallet.** Use a dedicated wallet that holds only a few cents. Either bring your own key, or make a throwaway one:
+
+```bash
+node scripts/biq.mjs new-wallet              # writes a fresh key to ./.env (mode 600, git-ignored) and prints only the address
+```
+
+To bring your own key instead, copy `.env.example` to `.env` and set `BIQ_PRIVATE_KEY=0x...` (64 hex characters).
+
+**4. Fund it.** Send **USDC on Base mainnet** (token `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`) to the payer address. Two cents covers a few calls. You do **not** need Base ETH: an x402 "exact" payment is an EIP-3009 authorization that the facilitator submits and pays gas for. Check the balance (read-only; it prints the address and balance, never the key):
+
+```bash
+node --env-file=.env scripts/biq.mjs whoami
+```
+
+**5. Make one paid call.**
+
+```bash
+node --env-file=.env scripts/biq.mjs brief --pay
+```
+
+It prints the data and the quote, then, on stderr, `settled on eip155:8453: 0x<transaction hash>`. The same hash is in the JSON as `settlement.transaction`; look it up on https://basescan.org/tx/<hash>. One payment is made per run and a failed paid request is never retried. `--max-usd 0.01` lowers the cap further.
+
+`biq-stablecoin-watch` (try `stablecoin-events --chain base --token USDC`) and `biq-chain-pulse` (try `sample`, then `network --chain eth`) work the same way; each folder has its own `package.json` and `.env.example`.
+
+With the Bankr CLI, quote with the dry run first, then pay with a hard cap: `bankr x402 call <url> --max-payment 0.01`.
+
+Real paid calls made with this script are recorded in [docs/paid-call.md](docs/paid-call.md).
 
 ## What the guard checks
 
@@ -58,10 +87,10 @@ Each `SKILL.md` also tells the agent to confirm every paid call with the user, a
 ## Tests
 
 ```bash
-npm install && npm test
+npm install && npm test        # at the repository root
 ```
 
-13 offline tests: the skill copies match `lib/biq.mjs`, the `SKILL.md` frontmatter is valid, the allowlists and input patterns hold, and the guard rules work. A local mock x402 server covers a dry run (nothing signed), a paid call that makes a real EIP-3009 signature with a random throwaway key (the test recovers the signer and checks the payee and amount), wrong-payee and over-price challenges (nothing signed), and a failed paid request (not retried). The tests send nothing to Blockchain IQ and move no money. The live paid call in `docs/paid-call.md` was a separate, manual run.
+16 offline tests: the skill copies match `lib/biq.mjs`, the `SKILL.md` frontmatter is valid, the allowlists and input patterns hold, and the guard rules work. A local mock x402 server covers a dry run (nothing signed), a paid call that makes a real EIP-3009 signature with a random throwaway key (the test recovers the signer and checks the payee and amount), wrong-payee and over-price challenges (nothing signed), and a failed paid request (not retried), plus `whoami` and `new-wallet` (the key is never printed). The tests send nothing to Blockchain IQ and move no money. The live paid calls in `docs/paid-call.md` were separate, manual runs.
 
 ## About
 

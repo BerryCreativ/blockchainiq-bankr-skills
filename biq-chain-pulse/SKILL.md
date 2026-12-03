@@ -60,12 +60,16 @@ bankr x402 call <url-from-the-quote> --max-payment <price>
 
 Don't pass `-y` or `--ni`; they skip Bankr's own price check.
 
-**With any EVM wallet:** a dedicated wallet holding a few cents of USDC on Base. x402 "exact" payments are EIP-3009 authorizations, so no ETH is needed for gas.
+**With any EVM wallet:** a dedicated wallet holding a few cents of USDC on Base (token `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`). x402 "exact" payments are EIP-3009 authorizations, so no ETH is needed for gas. Run these in this skill's folder:
 
 ```bash
-npm install                                          # once, in this skill's folder (viem + @x402/evm)
-BIQ_PRIVATE_KEY=0x... node scripts/biq.mjs <resource> --pay
+npm install                                          # once (viem + @x402/evm)
+node scripts/biq.mjs new-wallet                      # optional: writes a fresh throwaway key to ./.env, prints only the address
+node --env-file=.env scripts/biq.mjs whoami          # read-only: payer address and USDC balance on Base
+node --env-file=.env scripts/biq.mjs <resource> --pay
 ```
+
+To bring your own key, copy `.env.example` to `.env` and set `BIQ_PRIVATE_KEY=0x...`. Needs Node 20.6 or newer for `--env-file`.
 
 The script prints the data, the quote and the settlement (`transaction`, `network`, `payer`) from the `PAYMENT-RESPONSE` header.
 
