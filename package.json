@@ -1,0 +1,16 @@
+{
+  "name": "blockchainiq-bankr-skills",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Three Bankr skills for the Blockchain IQ x402 API: market brief, stablecoin watch and chain pulse, with a payment guard that checks every 402 before anything is signed.",
+  "scripts": {
+    "sync": "node tools/sync.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@x402/evm": "^2.33.0",
+    "viem": "^2.58.8"
+  },
+  "license": "MIT"
+}

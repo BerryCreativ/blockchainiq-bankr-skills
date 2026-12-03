@@ -1,0 +1,11 @@
+{
+  "name": "biq-chain-pulse",
+  "private": true,
+  "type": "module",
+  "description": "Bankr skill: guarded Blockchain IQ x402 calls. Dependencies are only needed for --pay.",
+  "dependencies": {
+    "@x402/evm": "^2.33.0",
+    "viem": "^2.58.8"
+  },
+  "license": "MIT"
+}
