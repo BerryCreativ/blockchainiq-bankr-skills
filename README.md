@@ -20,7 +20,7 @@ Same for `biq-market-brief` and `biq-chain-pulse`.
 
 ## Try it from a clean folder
 
-You need Node 20.6 or newer and git. (Tested on Node 24.) Commands are run from the skill's own folder; `biq-market-brief` is used below, and the other two work the same way.
+You need Node 20.6 or newer and git. (Tested on Node 20.20 and 24.) Commands are run from the skill's own folder; `biq-market-brief` is used below, and the other two work the same way.
 
 ```bash
 git clone https://github.com/BerryCreativ/blockchainiq-bankr-skills
